@@ -7,13 +7,13 @@
 > Doc canônica da camada: `ANALISE-TECNICA.md` · seção 📈 do `CLAUDE.md`.
 
 Este handoff é o **runbook de partida no PC do operador** (Windows,
-`C:\Users\mathe\sealed-arbitrage-scanner`). Ordem pensada para a primeira
+`C:\Users\mathe\tcg\sealed-arbitrage-scanner`). Ordem pensada para a primeira
 semana de uso real.
 
 ## 1. Atualizar e validar (uma vez, ~5 min)
 
 ```powershell
-cd C:\Users\mathe\sealed-arbitrage-scanner
+cd C:\Users\mathe\tcg\sealed-arbitrage-scanner
 git checkout main
 git pull origin main
 pip install -r requirements.txt        # traz o py7zr (leitor do arquivo tcgcsv)

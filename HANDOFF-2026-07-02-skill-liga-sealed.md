@@ -2,7 +2,7 @@
 
 > **⚠️ Adendo da sessão LOCAL (2026-07-02, mesmo dia):** este handoff saiu da
 > nuvem com 3 defeitos, já corrigidos no repo: (a) o path local é
-> `C:\Users\mathe\sealed-arbitrage-scanner` (não `sealed-scanner`); (b) o
+> `C:\Users\mathe\tcg\sealed-arbitrage-scanner` (não `sealed-scanner`); (b) o
 > `run_liga_local.py` defaultava **headless**, que dá 0 produtos no CF da Liga —
 > agora a janela é default (`--no-janela` só p/ debug); (c) ele rodava o scanner
 > standalone (`results/<stamp>/` por-bucket), que o `snapshot.py` não lê — o
@@ -62,12 +62,12 @@ Sessão de hoje (nuvem, 2026-07-02) foi de **revisão + skill**, não de scan:
 ## 2. ⏳ PENDÊNCIAS para a sessão local (ordem de prioridade)
 
 1. **Atualizar o clone local**: `git pull origin main` em
-   `C:\Users\mathe\sealed-arbitrage-scanner` (traz a skill, o snapshot default e a
+   `C:\Users\mathe\tcg\sealed-arbitrage-scanner` (traz a skill, o snapshot default e a
    política sem piso).
 2. **Rodar o SCAN DE PRODUÇÃO completo** (herdada do handoff 06-27 — as margens ao
    vivo dos ~50 SKUs novos de latas/boxes/prerelease nunca foram vistas):
    ```powershell
-   cd C:\Users\mathe\sealed-arbitrage-scanner
+   cd C:\Users\mathe\tcg\sealed-arbitrage-scanner
    .venv\Scripts\python.exe run_liga_local.py
    ```
    O run já imprime e salva a entrega no fim (`snapshots\scan-<data>.md`, técnica +

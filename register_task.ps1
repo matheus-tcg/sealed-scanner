@@ -3,14 +3,14 @@
 # da Liga, sem empilhar instâncias, auto-ressuscita).
 #
 # Rode você mesmo (autoriza sob sua conta):
-#   ! powershell -ExecutionPolicy Bypass -File "C:\Users\mathe\sealed-arbitrage-scanner\register_task.ps1"
+#   ! powershell -ExecutionPolicy Bypass -File "C:\Users\mathe\tcg\sealed-arbitrage-scanner\register_task.ps1"
 #
 # Para remover depois:
 #   Unregister-ScheduledTask -TaskName SealedScannerWatchdog -Confirm:$false
 
 $ErrorActionPreference = 'Stop'
 $py  = 'C:\Users\mathe\AppData\Local\Programs\Python\Python312\python.exe'
-$dir = 'C:\Users\mathe\sealed-arbitrage-scanner'
+$dir = 'C:\Users\mathe\tcg\sealed-arbitrage-scanner'
 $taskName = 'SealedScannerWatchdog'
 
 try { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction Stop; Write-Host 'removida tarefa antiga' }
