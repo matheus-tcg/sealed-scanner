@@ -345,3 +345,60 @@ def test_preco_principal_riscado_em_qualquer_forma_fica_fora():
         '<span class="s-card__price">$63.95</span>',
         '<span class="su-styled-text secondary strikethrough large">$86.95</span>'))
     assert [i["price_usd"] for i in ok] == [63.95]
+
+
+# ── link representativo: avulsa mais próxima da mediana, não a mais recente ──
+def test_link_e_a_venda_avulsa_mais_proxima_da_mediana_nao_a_mais_recente():
+    ref = _agg([_rec("100000001", 100, 30), _rec("100000002", 106, 20), _rec("100000003", 120, 10),
+                _rec("100000004", 104, 8),
+                _rec("100000005", 220, 1, is_lot=True, units_in_lot=2)])  # lote 110/un, o mais recente
+    e = ref["entries"]["ssp-booster-box-en"]
+    assert e["usd"] == 106.0 and e["url"] == "https://www.ebay.com/itm/100000002"
+
+
+def test_link_empate_na_distancia_pega_a_mais_recente_e_so_lote_usa_lote():
+    ref = _agg([_rec("100000001", 100, 30), _rec("100000002", 100, 3)])
+    assert ref["entries"]["ssp-booster-box-en"]["url"].endswith("100000002")
+    ref = _agg([_rec("100000001", 300, 3, is_lot=True, units_in_lot=3)])
+    assert ref["entries"]["ssp-booster-box-en"]["url"].endswith("100000001")
+
+
+# ── build(): re-casa o store em memória com gate/registry ATUAIS ───────────
+def _write_store(tmp_path, recs):
+    store = tmp_path / "data" / "history" / "ebay_sold.jsonl"
+    store.parent.mkdir(parents=True)
+    store.write_text("\n".join(json.dumps(r) for r in recs) + "\n", encoding="utf-8")
+    return store
+
+
+def test_build_rematch_derruba_ok_antigo_sem_reescrever_store(tmp_path):
+    recs = [_rec("100000001", 100, title="Pokemon Surging Sparks Booster Box"),
+            _rec("100000002", 5, title="Pokemon Surging Sparks Booster Box Bundle")]  # gate atual veta (bundle)
+    store = _write_store(tmp_path, recs)
+    before = store.read_bytes()
+    logs = []
+    ref = BS.build({"sold_reference": {}}, root=tmp_path, now=NOW, log=logs.append, skus=[_sku()])
+    assert ref["entries"]["ssp-booster-box-en"]["n"] == 1
+    assert store.read_bytes() == before
+    assert any("re-match" in m and "1" in m for m in logs)
+
+
+def test_build_rematch_resgata_no_match_e_recalcula_lote(tmp_path):
+    recs = [_rec("100000001", 100, title="Pokemon Surging Sparks Booster Box"),
+            _rec("100000002", 300, title="Lot of 3 Pokemon Surging Sparks Booster Box",
+                 sku_id=None, match_status="no_match", is_lot=False, units_in_lot=None)]
+    _write_store(tmp_path, recs)
+    ref = BS.build({"sold_reference": {}}, root=tmp_path, now=NOW, log=lambda *_: None, skus=[_sku()])
+    e = ref["entries"]["ssp-booster-box-en"]
+    assert e["n"] == 2 and e["from_lot_n"] == 1 and sorted(s["usd"] for s in e["sales"]) == [100.0, 100.0]
+
+
+def test_build_sem_skus_mantem_comportamento_antigo(tmp_path):
+    _write_store(tmp_path, [_rec("100000001", 5, title="Pokemon Surging Sparks Booster Box Bundle")])
+    ref = BS.build({"sold_reference": {}}, root=tmp_path, now=NOW, log=lambda *_: None)
+    assert ref["entries"]["ssp-booster-box-en"]["n"] == 1
+
+
+def test_neg_date_ilegivel_e_a_mais_antiga():
+    from lib.sold_reference import _neg_date
+    assert _neg_date("lixo") > _neg_date("2020-01-01") > _neg_date("2026-11-01")

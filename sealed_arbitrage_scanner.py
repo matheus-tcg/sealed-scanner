@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import functools
 import json
 import re
 import sys
@@ -129,6 +130,7 @@ CARD_NUMBER_RE = re.compile(r"\b\d{1,3}\s*/\s*\d{1,3}\b")
 # --------------------------------------------------------------------------
 # Normalização
 # --------------------------------------------------------------------------
+@functools.lru_cache(maxsize=65536)  # pura; o re-match do build de vendidos chama ~1M vezes
 def normalize(text: str) -> str:
     """minúsculas, acentos removidos, pontuação -> espaço, espaços colapsados.
 

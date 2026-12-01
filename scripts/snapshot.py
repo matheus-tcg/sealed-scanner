@@ -284,7 +284,7 @@ def md_link(label: str, url: str) -> str:
 
 
 def sold_link(r: dict) -> tuple[str, str]:
-    """(rótulo, url) do link eBay no modo `ebay_sold`: a VENDA mais recente
+    """(rótulo, url) do link eBay no modo `ebay_sold`: a venda avulsa (não-lote) de preço por unidade mais próximo da mediana (empate = mais recente; sem avulsa, a de lote mais próxima)
     (`Venda eBay URL`, rótulo "eBay vendido"); no fallback do menor anúncio ativo
     (`Tipo de referência: bin_ativo_fallback`) ou sem a coluna, o anúncio ativo
     ("eBay ativo" — honesto: não é venda). Vazio = sem link (nunca inventamos)."""
@@ -487,7 +487,7 @@ def group_links_cell(g: dict) -> str:
 
 
 def sold_price_cell(g: dict) -> str:
-    """'Venda eBay (R$)': mediana 90d linkada à venda mais recente (ou ao anúncio
+    """'Venda eBay (R$)': mediana 90d linkada à venda avulsa (não-lote) de preço por unidade mais próximo da mediana (empate = mais recente; sem avulsa, a de lote mais próxima) (ou ao anúncio
     ativo do fallback). Sem link -> '(sem link de referência)' (reference_price)."""
     return reference_price(fmt_brl(g["tcg_brl"]), sold_link(g["ref"])[1])
 
@@ -885,7 +885,7 @@ def main() -> None:
     lines.append("- A entrega é **agrupada por produto** (SKU canônico): cada linha consolida todas as ofertas BR do mesmo produto. O nº entre parênteses no topo mostra quantos anúncios brutos viraram quantos produtos.")
     lines.append(f"- **Ref. Nacional (R$)** = preço da oferta de REFERÊNCIA = a unidade mais barata que tem referência {ref_name} (a mesma oferta que dá a margem e o link da linha — nunca cruzamos preço de um anúncio com referência de outro). A `mediana BR` no detalhamento dá o contexto de mercado nacional; a escada mostra unidades ainda mais baratas que eventualmente estejam sem referência.")
     if sold_is_ref:
-        lines.append("- **Venda eBay (R$)** = MEDIANA das vendas REALIZADAS do produto em inglês no eBay US nos últimos 90 dias (só vendas nos EUA, lote normalizado por unidade, sem frete), em R$ ao câmbio do scan — a **referência única de classificação** deste perfil (operador 2026-11-16: \"preço no TCGplayer não é referência de venda, eBay vende muito barato\"). O valor é linkado à venda mais recente.")
+        lines.append("- **Venda eBay (R$)** = MEDIANA das vendas REALIZADAS do produto em inglês no eBay US nos últimos 90 dias (só vendas nos EUA, lote normalizado por unidade, sem frete), em R$ ao câmbio do scan — a **referência única de classificação** deste perfil (operador 2026-11-16: \"preço no TCGplayer não é referência de venda, eBay vende muito barato\"). O valor é linkado à venda avulsa (não-lote) de preço por unidade mais próximo da mediana (empate = a mais recente).")
         lines.append("- **Nº vendas** = quantas vendas entraram na mediana. Amostra fina (n < 2) nunca é GREEN. `0 · pedida` = SEM venda no período: a referência é o menor anúncio ATIVO (pedida, não venda) — marcado, nunca GREEN. SKU sem venda e sem anúncio fica RED sem referência.")
         lines.append("- **Ref. TCG (R$)** e **Margem vs TCG %** = TCGplayer Market (US$→R$), coluna INFORMATIVA para validar o preço: nunca classifica.")
     elif ebay_is_ref:
@@ -895,7 +895,7 @@ def main() -> None:
     lines.append("- **Qtd total** = soma do estoque de TODAS as ofertas do produto (importamos em LOTE). **Ofertas** = nº de anúncios. `N+?` quando algum anúncio não teve estoque parseado (a soma é um piso); `?` quando nenhum teve.")
     lines.append("- O bloco **Quantidades e preços disponíveis por unidade** lista, por produto, CADA anúncio (vendedor, fonte, qtd e preço BR) — a escada de unidades disponíveis, da mais barata pra mais cara.")
     if sold_is_ref:
-        lines.append("- **Links** = `[oferta](anúncio BR mais barato) · [eBay vendido](venda mais recente — a referência; `[eBay ativo]` quando não há venda e a referência é o anúncio ativo) · [TCG](página TCGplayer)` em TODA linha (modelo MYP). As demais ofertas estão no detalhamento, também com os links.")
+        lines.append("- **Links** = `[oferta](anúncio BR mais barato) · [eBay vendido](venda avulsa mais próxima da mediana — a referência; `[eBay ativo]` quando não há venda e a referência é o anúncio ativo) · [TCG](página TCGplayer)` em TODA linha (modelo MYP). As demais ofertas estão no detalhamento, também com os links.")
     elif ebay_is_ref:
         lines.append("- **Links** = `[oferta](anúncio BR mais barato) · [TCG](página TCGplayer, validação secundária) · [eBay](menor anúncio ativo US — a referência)` numa coluna só (modelo MYP). A oferta linkada é a unidade de menor preço; as demais estão no detalhamento.")
     else:
