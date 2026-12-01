@@ -68,7 +68,7 @@ títulos reais da Liga; o scan só confirma e calcula margem.
 ### P0 — Rodar o SCAN DE PRODUÇÃO no PC (única coisa que falta de verdade)
 Não roda na nuvem (IP de datacenter + Cloudflare + Chrome headful). No seu PC:
 ```powershell
-cd C:\Users\mathe\sealed-arbitrage-scanner
+cd C:\Users\mathe\tcg\sealed-arbitrage-scanner
 git checkout main; git pull
 .venv\Scripts\python.exe build_us_reference.py        # refresca preços US (1x)
 .venv\Scripts\python.exe run_all_sources.py            # Liga (abre Chrome — NÃO feche) + OLX + ML, ~20 min

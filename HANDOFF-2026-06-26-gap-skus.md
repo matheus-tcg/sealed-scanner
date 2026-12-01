@@ -14,7 +14,7 @@
 
 ## 1. Estado atual do repositório
 
-- **Repo:** `~/sealed-arbitrage-scanner/` (GitHub `matheuscllm-lgtm/Sealed-scanner`).
+- **Repo:** `~/tcg/sealed-arbitrage-scanner/` (GitHub `matheus-tcg/sealed-scanner`).
 - **Branch ativo:** `main` @ `9574d95` (após PR #47 mergeado nesta sessão).
 - **Testes:** 158 passando (`python -m pytest`).
 - **Último scan:** `results/unified_20260626_065125/` (FX USD/BRL 5,1753).
@@ -224,7 +224,7 @@ Adicionados 5 SKUs AH (cobertura; todos RED hoje, viram GREEN se BR cair):
 ## 6. Script para reproduzir a lista do gap
 
 ```bash
-cd ~/sealed-arbitrage-scanner
+cd ~/tcg/sealed-arbitrage-scanner
 PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe - <<'PY'
 import csv, re
 from pathlib import Path

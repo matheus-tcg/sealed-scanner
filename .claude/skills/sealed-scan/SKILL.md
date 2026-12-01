@@ -19,10 +19,10 @@ a fonte, rode o pipeline, e entregue **sempre** via `scripts/snapshot.py`
 em diretório fora do repo (padrão heterogêneo antigo) — a saída canônica é
 `results/unified_*/` dentro do repo.
 
-**Repo canônico:** `~/sealed-arbitrage-scanner`
-(`C:\Users\mathe\sealed-arbitrage-scanner`). Fonte de verdade do "como rodar" e
+**Repo canônico:** `~/tcg/sealed-arbitrage-scanner`
+(`C:\Users\mathe\tcg\sealed-arbitrage-scanner`). Fonte de verdade do "como rodar" e
 do contrato de entrega é o `CLAUDE.md` desse repo + o manual da frota
-(`~/scanners-commons`) — se algo aqui divergir, o `CLAUDE.md` do repo manda.
+(`~/tcg/scanners-commons`) — se algo aqui divergir, o `CLAUDE.md` do repo manda.
 
 > ⚠️ **Invariantes de SELADO (não negociar):**
 > - **SEM PISO de preço** — o piso R$50 da frota vale só para singles. Selado:
@@ -84,7 +84,7 @@ fluxo (runner **e** snapshot — senão a entrega sai do jogo errado).
 
 ### 1. Ambiente
 ```powershell
-cd C:\Users\mathe\sealed-arbitrage-scanner
+cd C:\Users\mathe\tcg\sealed-arbitrage-scanner
 # Use SEMPRE o Python da venv do repo: .venv\Scripts\python.exe
 ```
 

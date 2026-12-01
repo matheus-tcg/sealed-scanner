@@ -112,7 +112,7 @@ que o handoff de 26/06 deixou pendente (§5c de lá). Resultado **honesto**:
 
 ### P0 — Decidir o merge do PR #52
 Draft, CI verde. Mesmos critérios do #51. Mergear quando quiser (ou validar com
-scan local antes). Link: https://github.com/matheuscllm-lgtm/sealed-scanner/pull/52
+scan local antes). Link: https://github.com/matheus-tcg/sealed-scanner/pull/52
 
 ### P0 — Rodar o SCAN LOCAL DA LIGA (destrava tudo)
 Não roda na nuvem (§6). No seu PC valida em produção: (a) os GREEN reais dos 12
@@ -242,7 +242,7 @@ Verificado nesta sessão — três bloqueios independentes na nuvem:
 
 **Rodar no SEU PC (Windows), já com os SKUs novos:**
 ```powershell
-cd C:\Users\mathe\sealed-arbitrage-scanner
+cd C:\Users\mathe\tcg\sealed-arbitrage-scanner
 git checkout main && git pull           # pega o #51 (e o #52 se você mergear)
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\python.exe build_us_reference.py   # refresca preços US (tcgcsv) — 1x antes

@@ -1,7 +1,7 @@
 # HANDOFF — Plataforma de arbitragem de selados (rotas + venda eBay + One Piece + painel)
 
 > **Data:** 2026-08-03 · **Branch:** `claude/pokemon-tcg-arbitrage-platform-0t3ut0` ·
-> **PR:** [#75 (draft)](https://github.com/matheuscllm-lgtm/sealed-scanner/pull/75) ·
+> **PR:** [#75 (draft)](https://github.com/matheus-tcg/sealed-scanner/pull/75) ·
 > Handoff da sessão de nuvem que construiu e validou a plataforma v1. Leia junto
 > com o `CLAUDE.md` (doc canônica, já atualizada) e o `SETUP-VALIDACAO.md` (runbook §A–§D).
 
@@ -177,7 +177,7 @@ pip install -r requirements.txt
 python -m pytest -q                      # esperado: 438 passed, offline
 
 # ── PC do operador (Windows; venv + env vars eBay JÁ configuradas) ──────
-cd C:\Users\mathe\sealed-arbitrage-scanner
+cd C:\Users\mathe\tcg\sealed-arbitrage-scanner
 .venv\Scripts\python.exe build_us_reference.py            # refresh ref TCG (diário)
 .venv\Scripts\python.exe build_ebay_reference.py          # refresh ref VENDA (~4 min)
 .venv\Scripts\python.exe run_liga_local.py                # scan Liga (janela do Chrome)

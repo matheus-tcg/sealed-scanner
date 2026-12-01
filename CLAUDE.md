@@ -19,12 +19,12 @@ TCGplayer, classifica por margem bruta e — desde 2026-08-03 — mostra também
 vende via Probstein) e a **ROTA** (onde comprar → para onde vender) de cada run.
 Suporta **perfis por JOGO** (`--game`): **Pokémon** (default, comportamento
 histórico) e **One Piece TCG** (primeira expansão de nicho). Repo GitHub:
-`matheuscllm-lgtm/sealed-scanner`; pasta local no PC do operador:
-`C:\Users\mathe\sealed-arbitrage-scanner`.
+`matheus-tcg/sealed-scanner`; pasta local no PC do operador:
+`C:\Users\mathe\tcg\sealed-arbitrage-scanner`.
 
 ## 🛰️ Convenções da frota (cross-scanner)
 
-> **Manual completo** (repo público): https://github.com/matheuscllm-lgtm/scanners-commons — erros comuns, referências de preço, chaves, GitHub Actions e modelo de entrega de TODOS os scanners. Cópia-mestra local (PC do operador): `C:\Users\mathe\scanners-commons\`.
+> **Manual completo** (repo público): https://github.com/matheus-tcg/scanners-commons — erros comuns, referências de preço, chaves, GitHub Actions e modelo de entrega de TODOS os scanners. Cópia-mestra local (PC do operador): `C:\Users\mathe\tcg\scanners-commons\`.
 
 Invariantes que valem para TODOS os scanners:
 
