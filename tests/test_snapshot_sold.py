@@ -3,7 +3,7 @@
 Contrato duro do operador: TODA linha em TODO bucket tem link de OFERTA (Liga) E de
 REFERÊNCIA — aqui `[oferta] · [eBay vendido] · [TCG]` (sem venda: o link eBay é o do
 anúncio ativo de fallback; o TCG vem sempre do registry). A tabela acionável mostra
-"Venda eBay (R$)" (mediana 90d, linkada à venda mais recente), "Nº vendas",
+"Venda eBay (R$)" (mediana 90d, linkada à venda avulsa mais próxima da mediana), "Nº vendas",
 "Margem bruta %" vs a VENDA e o TCGplayer como coluna informativa. O modo 'tcg'
 (One Piece) mantém o layout de sempre (travado em test_snapshot_links/grouping).
 """
@@ -137,7 +137,7 @@ def test_entrega_sold_colunas_e_dois_links_em_toda_linha(tmp_path, monkeypatch):
         assert "[oferta](" in ln
         assert "[TCG](" in ln or "tcgplayer.com" in ln, ln
         assert "[eBay vendido](" in ln or "[eBay ativo](" in ln or "ebay.com/itm" in ln, ln
-    # o preço da venda é linkado à venda mais recente
+    # o preço da venda é linkado à venda avulsa mais próxima da mediana
     assert f"[R$ 1010,00]({SOLD_URL})" in text
     # nada de coluna TCG 'classificando' no modo novo
     assert "Ref. eBay (R$)" not in text

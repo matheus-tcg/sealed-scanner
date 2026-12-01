@@ -18,7 +18,7 @@ Regras:
   - venda sem preço (> 0) NUNCA entra; lote só entra normalizado por unidade
     quando `units_in_lot` é conhecido (lote sem contagem fica fora);
   - preço = MEDIANA; `n`, `usd_min`/`usd_max`, `last_sold` e a URL da venda
-    mais recente (o link clicável da entrega) acompanham;
+    representativa (o link clicável da entrega: avulsa mais próxima da mediana) acompanham;
   - só venda nos EUA conta (`require_us`, default True — mesmo escopo do menor
     BIN, item nos EUA); SKU só com venda fora dos EUA fica SEM venda;
   - `thin` = n < `min_sales_for_green` (default 2) — GREEN só com amostra >= 2;
@@ -217,8 +217,9 @@ def aggregate_sold_reference(sales: list[dict], now, config: dict | None) -> dic
     `n_non_us_dropped`; SKU só com venda fora dos EUA fica fora (`skipped_non_us_only`).
     Legado (`require_us: false`): sem venda US usa as demais (fallback marcado).
     `usd` = mediana (2 casas), `n`, min/max, `last_sold` (maior data conhecida),
-    `url` = a VENDA datada mais recente COM link (contador de anúncio ativo só
-    quando não há venda datada — o [eBay] da entrega é a venda, não a pedida),
+    `url` = a VENDA datada COM link mais representativa: avulsa (não-lote) de preço
+    por unidade mais próximo da mediana, empate = mais recente (contador de anúncio
+    ativo só quando não há venda datada — o [eBay] da entrega é a venda, não a pedida),
     `sources` = contagem por origem, `thin` = n < min_sales_for_green.
     SKU cujas vendas não têm NENHUM link fica fora (`skipped_no_url`): a entrega
     exige o link e não inventamos URL."""
@@ -250,11 +251,11 @@ def aggregate_sold_reference(sales: list[dict], now, config: dict | None) -> dic
             used, scope = pts, "non_us_fallback"
             # país da venda mais recente usada
             country = _most_recent(used).get("location") or "??"
-        recent = _link_anchor(used)
+        prices = sorted(float(p["usd"]) for p in used)
+        recent = _link_anchor(used, float(median(prices)))
         if recent is None:
             skipped_no_url.append(sid)
             continue
-        prices = sorted(float(p["usd"]) for p in used)
         dated = [p["sold_date"] for p in used if p.get("sold_date")]
         sources: dict[str, int] = {}
         for p in used:
@@ -298,14 +299,26 @@ def _most_recent(pts: list[dict]) -> dict:
     return max(pts, key=lambda p: p.get("sold_date") or "9999-99-99")
 
 
-def _link_anchor(pts: list[dict]) -> dict | None:
-    """Ponto que dá o link da entrega: venda DATADA mais recente com URL; sem venda
+def _link_anchor(pts: list[dict], med: float | None = None) -> dict | None:
+    """Ponto que dá o link da entrega: entre as vendas DATADAS com URL, prefere as
+    avulsas (não-lote); devolve a de preço/unidade mais próximo da mediana `med`
+    (default: mediana dos próprios candidatos), empate = a mais recente. Sem venda
     datada com URL, o contador (anúncio ativo) com URL; sem nenhum URL -> None."""
     dated = [p for p in pts if p.get("sold_date") and (p.get("url") or "").strip()]
     if dated:
-        return max(dated, key=lambda p: p["sold_date"])
+        pool = [p for p in dated if not p.get("from_lot")] or dated
+        if med is None:
+            med = float(median(float(p["usd"]) for p in pts))
+        return min(pool, key=lambda p: (abs(float(p["usd"]) - med), _neg_date(p["sold_date"])))
     undated = [p for p in pts if (p.get("url") or "").strip()]
     return undated[0] if undated else None
+
+
+def _neg_date(d: str) -> int:
+    try:
+        return -date.fromisoformat(str(d)[:10]).toordinal()
+    except ValueError:
+        return -date.min.toordinal()   # data ilegível = a mais antiga possível
 
 
 # ── conveniência p/ o builder ──────────────────────────────────────────────

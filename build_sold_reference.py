@@ -392,7 +392,26 @@ def read_last_collect(store_path: Path) -> str:
     return max(stamps) if stamps else EPOCH_ISO
 
 
-def build(config: dict, *, root: Path, now=None, log=print, captured_at: str | None = None) -> dict:
+def rematch_records(recs: list[dict], skus: list, log=print) -> list[dict]:
+    """Re-casa EM MEMÓRIA (cópias; o store em disco nunca é reescrito) os registros com
+    título usando o gate/registry ATUAIS: corrige `sku_id`/`match_status`/`candidates` e
+    `is_lot`/`units_in_lot`. Toda origem do store (ebay_sold_page) deriva o SKU do título;
+    registro sem título fica intocado."""
+    out = [dict(r) for r in recs]
+    todo = [r for r in out if r.get("title")]
+    old = [(r.get("sku_id"), r.get("match_status"), r.get("is_lot"), r.get("units_in_lot")) for r in todo]
+    for r in todo:
+        r["is_lot"], r["units_in_lot"] = detect_lot(r["title"])
+    match_records_to_skus(todo, skus)
+    changed = sum(1 for r, o in zip(todo, old) if (r.get("sku_id"), r.get("match_status")) != o[:2])
+    lots = sum(1 for r, o in zip(todo, old) if (r.get("is_lot"), r.get("units_in_lot")) != o[2:])
+    log(f"  [sold-ref] re-match com o gate/registry atuais: {changed} de {len(todo)} registro(s) "
+        f"mudaram de SKU/status · {lots} mudaram de lote/unidades (store em disco intocado).")
+    return out
+
+
+def build(config: dict, *, root: Path, now=None, log=print, captured_at: str | None = None,
+          skus=None) -> dict:
     """Agrega o store de vendidos -> dict da referência de venda. `captured_at` =
     data da coleta (não a hora do build): venda velha nunca vira referência "fresca"."""
     c = SR.sold_ref_cfg(config)
@@ -400,6 +419,8 @@ def build(config: dict, *, root: Path, now=None, log=print, captured_at: str | N
     recs = SR.load_store_records(store_path) if store_path.exists() else []
     if not store_path.exists():
         log(f"  [sold-ref] aviso: store de vendidos ausente ({store_path}) — referência vazia.")
+    if skus:
+        recs = rematch_records(recs, skus, log)
     sales = SR.realized_sales_from_store(recs, now, int(c["window_days"]))
     ref = SR.aggregate_sold_reference(sales, now, c)
     if captured_at:
@@ -454,8 +475,9 @@ def main(argv: list[str] | None = None) -> int:
 
     captured_at = None
     store_path = store_path_for(config, SCRIPT_DIR)
+    all_skus = load_skus(registry_path)
     if collect:
-        skus = load_skus(registry_path)
+        skus = all_skus
         if args.limit_skus:
             skus = skus[: args.limit_skus]
         browser = None
@@ -499,7 +521,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  coleta da página de vendidos DESLIGADA (--no-collect) — só agregação; "
               f"captured_at = última coleta registrada ({captured_at}).")
 
-    ref = build(config, root=SCRIPT_DIR, now=datetime.now(timezone.utc), captured_at=captured_at)
+    ref = build(config, root=SCRIPT_DIR, now=datetime.now(timezone.utc), captured_at=captured_at,
+                skus=all_skus)
     write_reference(out_path, ref)
     n = len(ref["entries"])
     thin = sum(1 for e in ref["entries"].values() if e.get("thin"))
