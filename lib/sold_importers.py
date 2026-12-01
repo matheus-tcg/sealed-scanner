@@ -13,6 +13,9 @@ Regras:
   - graded (PSA/CGC/BGS...), digital (code card), aberto/usado: rejeitados;
   - set any · type any · requires all · exclude none (os exclude_terms do registry
     já listam os outros idiomas e os tipos concorrentes);
+  - regras SÓ-DO-LADO-VENDIDOS (auditoria 2026-11-24): condição (pesado/gramas/
+    vazio/avaria/"read"), combo ("+ 2 packs", "w/ Poke Ball", Sam's Club...), carta
+    avulsa, vetos por tipo de produto e nome de OUTRO set/produto do registry no título;
   - lote ("lot of", "4x", "x3", "bundle of", "set of", "case", "lote"): a linha FICA
     (is_lot=True, units_in_lot best-effort) e casa SKU; a referência só a normaliza
     por unidade quando a contagem é conhecida;
@@ -21,7 +24,9 @@ Regras:
 """
 from __future__ import annotations
 
+import functools
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -58,13 +63,17 @@ _NUM = r"(\d{1,3}|" + "|".join(_NUM_WORDS) + r")"
 _UNIT = r"(?:booster\s+)?(?:blisters?|box(?:es)?|etbs?|decks?|tins?|bundles?|displays?|collections?)"
 # Padrões COM quantidade (ordem = prioridade). Aplicados no título minúsculo cru.
 _LOT_QTY_PATTERNS = (
+    # Art set = N packs de artes diferentes ("4 Booster Pack Art Set", "Art Set (4 packs)").
+    re.compile(r"\b" + _NUM + r"\s+(?:sleeved\s+)?booster\s+packs?\s+art\s+set\b"),
+    re.compile(r"\bart\s+set\s*\(\s*(\d{1,2})\s*(?:packs?)?\s*\)"),
+    re.compile(r"\bset\s+" + _NUM + r"\s+packs\b"),           # "Booster Pack Set 3 Packs"
     re.compile(r"\blot of\s*\(?" + _NUM + r"\)?\b"),
     re.compile(r"\bbundle of\s*" + _NUM + r"\b"),
     re.compile(r"\bset of\s*" + _NUM + r"\b"),
     re.compile(r"\b" + _NUM + r"\s*x\b"),                    # "4x", "10 x"
     re.compile(r"\bx\s*(\d{1,3})\b"),                        # "x3"
     re.compile(r"\(\s*x?\s*([2-9]|10)\s*x?\s*\)"),           # "(2)", "(x2)"
-    re.compile(r"^\(?(\d{1,3})\)?\s+pok"),                   # "4 Pokémon TCG ... Booster Packs"
+    re.compile(r"^\(?(\d{1,3})\)?\s*-?\s*pok"),              # "4 Pokémon TCG ...", "2-Pokemon ..."
     re.compile(r"\b(\d{1,3})\s*-?\s*(?:packs?|boxes|blisters?|etbs?|tins?|bundles?|decks?)\s+lot\b"),
     re.compile(r"\b" + _NUM + r"\s+" + _UNIT + r"\s+(?:set|lot)\b"),
     # "3 Booster Boxes", "2 ETBs", "four tins": plural (ou sigla ETB/etbs) com contagem >= 2
@@ -75,13 +84,21 @@ _PAIR_RE = re.compile(r"\bpair of\b")
 # "N packs" (plural) pode ser LOTE de packs ou DESCRIÇÃO do produto ("Booster Box 36 Packs",
 # "ETB 9 packs"). Contagens nominais conhecidas = descrição; as demais = dúvida -> lote sem
 # contagem (a venda fica FORA da mediana — nunca chute).
-_PACKS_PLURAL_RE = re.compile(r"\b(\d{1,3})\s+packs\b")
+_PACKS_PLURAL_RE = re.compile(r"\b" + _NUM + r"\s+packs\b")
+# "(x6) Packs" / "(x6 Packs)" / "x6 packs": contagem de PACKS. Com recipiente no título
+# (Booster Bundle/ETB/Box/Blister/Tin) é o conteúdo dele, não N unidades; sem recipiente
+# é dúvida (lote de packs?) -> fora da mediana.
+_X_PACKS_PATTERNS_IDX = (7, 8)    # "x3" e "(2)/(x2)" em _LOT_QTY_PATTERNS
+_PACKS_AFTER_RE = re.compile(r"\s*\)?\s*packs\b")   # plural: "x4 Booster Pack" é lote de 4
+_CONTAINER_RE = re.compile(r"\b(?:bundle|box|etb|elite|blister|tin|collection)\b")
+# "Mini Tin Display 10 Tins Included": conteúdo do display, não 10 unidades.
+_INCLUDED_AFTER_RE = re.compile(r"\s*\)?\s*included\b")
 _NOMINAL_PACK_COUNTS = frozenset({3, 4, 5, 6, 9, 10, 12, 18, 24, 36})
 # Número do set, nunca quantidade ("Scarlet & Violet 151"): removido antes de ler lote.
 _SET_NUMBER_RE = re.compile(r"\b151\b")
 # Tokens de lote SEM quantidade. NB: "bundle" sozinho é produto (Booster Bundle);
 # "3 pack blister" é produto. Só os tokens explícitos contam.
-_LOT_TOKEN_RE = re.compile(r"\blot\b|\blote\b|\bcase\b|\bbundle of\b|\bset of\b")
+_LOT_TOKEN_RE = re.compile(r"\blot\b|\blote\b|\bcase\b|\bbundle of\b|\bset of\b|\bart set\b")
 
 
 # ── normalização: UMA semântica de matching na frota — a do scanner (whole-word,
@@ -122,17 +139,28 @@ def detect_lot(title: str) -> tuple[bool, int | None]:
     low = _SET_NUMBER_RE.sub(" ", (title or "").lower())
     if not low.strip():
         return False, None
-    for pat in _LOT_QTY_PATTERNS:
+    for idx, pat in enumerate(_LOT_QTY_PATTERNS):
         m = pat.search(low)
         if m:
             units = _as_units(m.group(1))
             if units is None or units <= 1 or units > 100:
                 continue
+            after = low[m.end():]
+            if _INCLUDED_AFTER_RE.match(after):
+                continue
+            if idx in _X_PACKS_PATTERNS_IDX and _PACKS_AFTER_RE.match(after):
+                if _CONTAINER_RE.search(low):
+                    continue
+                return True, None
+            # "***5 boxes***": destaque de ESTOQUE do anúncio, não N unidades vendidas.
+            if low[:m.start(1)].rstrip().endswith("*"):
+                return True, None
             return True, units
     if _PAIR_RE.search(low):
         return True, 2
     m = _PACKS_PLURAL_RE.search(low)
-    if m and int(m.group(1)) not in _NOMINAL_PACK_COUNTS and int(m.group(1)) > 1:
+    n = _as_units(m.group(1)) if m else None
+    if n and n > 1 and n not in _NOMINAL_PACK_COUNTS:
         return True, None
     if _LOT_TOKEN_RE.search(low):
         return True, None
@@ -147,7 +175,11 @@ def _sku_terms(sku) -> dict:
         m = sku.get("match") or {}
 
         def get(k, d=None):
-            return sku.get("id") if k == "id" else m.get(k, d)
+            if k in ("id", "name", "product_type", "era_umbrella"):
+                return sku.get(k, d)
+            if k == "set_name":
+                return sku.get("set", d)
+            return m.get(k, d)
     else:
         def get(k, d=None):
             return getattr(sku, k, d)
@@ -157,34 +189,267 @@ def _sku_terms(sku) -> dict:
         "type_terms": list(get("type_terms", []) or []),
         "requires_terms": list(get("requires_terms", []) or []),
         "exclude_terms": list(get("exclude_terms", []) or []),
+        "name": get("name", "") or "",
+        "product_type": get("product_type", "") or "",
+        "set_name": get("set_name", "") or "",
+        "era_umbrella": bool(get("era_umbrella", False)),
     }
 
 
-def sold_title_passes_gate(title: str, sku) -> bool:
+def sold_title_passes_gate(title: str, sku, foreign: dict | None = None) -> bool:
     """Gate de título p/ VENDIDOS EM INGLÊS: sem marcador de outro idioma (ausência
     = inglês) · sem graded/digital/usado · set any · type any · requires all ·
-    exclude none. Lote NÃO veta (é marcado em is_lot)."""
+    exclude none · regras só-de-vendidos (auditoria 2026-11-24, abaixo). Lote NÃO
+    veta (é marcado em is_lot). `foreign` = sinais de OUTRO produto do registry
+    (build_foreign_signals; match_records_to_skus passa — sem ele a regra cross-SKU não roda)."""
     if not title:
         return False
-    t = _sku_terms(sku)
-    norm = normalize(title)
+    return _gate(title, normalize(title), _sku_terms(sku), foreign)
+
+
+def _gate(title: str, norm: str, t: dict, foreign: dict | None) -> bool:
+    # ordem = custo: set/tipo descartam quase todo par título×SKU antes do resto
+    if not any(_has(norm, x) for x in t["set_terms"]):
+        return False
+    if not any(_has(norm, x) for x in t["type_terms"]):
+        return False
     if non_en_marker(title) != "none":
         return False
-    if any(contains_term(norm, u) for u in GRADED_TERMS + DIGITAL_TERMS + USED_TOKENS_EN):
-        return False
-    if not any(contains_term(norm, x) for x in t["set_terms"]):
-        return False
-    if not any(contains_term(norm, x) for x in t["type_terms"]):
+    if any(_has(norm, u) for u in GRADED_TERMS + DIGITAL_TERMS + USED_TOKENS_EN):
         return False
     if t["requires_terms"] and not all(
-        contains_term(norm, x) or _truncated_prefix_of(norm, x) for x in t["requires_terms"]
+        _has(norm, x) or _truncated_prefix_of(norm, x) for x in t["requires_terms"]
     ):
         return False
     # Lado de VENDIDOS: lote NÃO veta (é marcado em is_lot e normalizado por unidade
     # na referência de venda) — os tokens de lote herdados do lado da Liga ficam neutros.
-    if any(contains_term(norm, x) for x in t["exclude_terms"] if x not in LOT_NEUTRAL_EXCLUDES):
+    if any(_has(norm, x) for x in t["exclude_terms"] if x not in LOT_NEUTRAL_EXCLUDES):
         return False
-    return True
+    return not sold_only_reject(title, norm, t, foreign)
+
+
+@functools.lru_cache(maxsize=None)
+def _nt(term) -> str:
+    return normalize(term)
+
+
+def _has(norm: str, term) -> bool:
+    """contains_term com o termo normalizado em cache (o re-match do store chama milhões)."""
+    return f" {_nt(term)} " in f" {norm} "
+
+
+# ── regras SÓ-DO-LADO-VENDIDOS (auditoria de 2026-11-24: 270/1.921 vendas erradas) ──
+# Moram AQUI, não em exclude_terms do registry, porque o registry também alimenta o
+# matcher da Liga (títulos BR traduzidos: "Blister Unitário" -> "Single Pack Blister");
+# um termo de título do eBay ("checklane", "heavy", "+ 2 packs") lá mudaria a Liga.
+# Toda regra cede ao NOME do próprio SKU (termo que o nome contém nunca o veta:
+# "Pokemon Center ETB" não perde p/ "pokemon center"; "Premium Checklane Blister" não
+# perde p/ "checklane"). Na dúvida a venda sai — fora da mediana > errada dentro.
+#
+# Condição: pacote pesado/selecionado na balança, vazio, avariado, erro de fábrica, ressalva.
+SOLD_CONDITION_TERMS = (
+    "grams", "gram", "empty", "wrapper", "wrappers", "damage", "dinged", "ding",
+    "dings", "dent", "dented", "crushed", "box wear", "tear", "torn", "ripped",
+    "fair condition", "poor condition", "misprint", "miscut", "factory error",
+    "registration error", "accessories only", "no cards", "read",
+)
+# Combo/brinde: outro item no mesmo preço.
+SOLD_COMBO_TERMS = (
+    "poke ball", "pokeball", "ultra ball", "build battle", "build and battle",
+    "poster collection", "trick or trade", "surprise", "sam s club", "sams club",
+    "variety box", "bonus",
+    "and others", "and more", "extras", "costco", "pins", "handmade", "30th",
+)
+# Carta/acessório avulso: nunca é o selado.
+SOLD_SINGLE_TERMS = ("black star", "portfolio")
+# Vetos de UNIDADE: display/case = caixa com N unidades, nunca a unidade.
+SOLD_UNIT_TERMS = ("display", "displays", "case", "cases")
+_PROTECTOR_CASE_RE = re.compile(r"\b(?:w|with)\s+(?:a\s+|plastic\s+|acrylic\s+|protective\s+)?case\b")
+_UNIT_TERMS_OK_TYPES = frozenset({"booster box", "mini tin display"})  # o tipo É o display
+# Por tipo de produto (product_type do registry, minúsculo): outro produto de nome parecido.
+SOLD_EXCLUDES_BY_TYPE = {
+    "booster bundle": ("art bundle", "art set", "mini tin", "mini tins", "tin", "tins",
+                       "coins", "ex box", "sleeved", "bundle of", "sticker"),
+    "elite trainer box": ("pokemon center", "pc", "player s guide", "players guide",
+                          "guide", "manual", "manuals"),
+    "booster pack": ("blister", "box", "booster bundle", "tin", "checklane"),
+    "blister": ("checklane", "single pack blister", "single pack"),
+    "tech sticker": ("sheet", "sheets", "art card", "sticker set", "etb", "elite trainer",
+                     "booster bundle", "booster bundles"),
+    "mini tin": ("art card", "sticker", "sticker set", "bundle"),
+}
+_NAME_ALIASES = {"pc": "pokemon center"}   # "PC ETB" = Pokémon Center ETB
+# Peso/medida = pacote selecionado na balança ("22.48g", "(161g!)", "3.75mm");
+# "unweighed" passa (sem número).
+_WEIGHT_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,2})?\s?(?:g|gr|grams?|mm)(?![a-z])")
+_TAG_GRADE_RE = re.compile(r"\btag\s?\d{1,2}\b")          # graduadora TAG
+_FREE_ITEM_RE = re.compile(r"\bfree\s+(?!sh|s\s?&\s?h|s/h|p\s?&\s?p|[a-z]+\s+ship|deliver|post|return|track)[a-z]")
+# "heavy"/"very heavy" = pesado na balança; "Unova Heavy Hitters" é NOME de produto.
+_HEAVY_RE = re.compile(r"\bheavy\b(?!\s*hitters?\b)")
+# Carta avulsa: NM/M-NM + número de carta ("#30", "073"); "Promo #087" de blister passa.
+_CARD_NUMBER_RE = re.compile(r"#\s?\d{1,3}\b|\b\d{3}\b")
+_NM_TERMS = ("nm", "near mint")
+_HASH_NUMBER_RE = re.compile(r"#\s?\d{1,3}\b")
+# Acessório vendido sozinho: substantivo de acessório SEM evidência de caixa/pacote.
+_ACCESSORY_NOUNS = ("sticker", "stickers", "sheet", "sheets", "art card", "art cards")
+_BOX_EVIDENCE = ("box", "sealed", "pack", "packs", "booster", "boosters", "blister", "factory")
+# Conectores de combo e o que conta como "produto" de cada lado deles.
+_CONNECTORS = frozenset({"+", "plus", "&", "and"})
+_PRODUCT_WORDS = frozenset({
+    "pack", "packs", "booster", "boosters", "bundle", "bundles", "etb", "etbs", "elite",
+    "box", "boxes", "tin", "tins", "blister", "blisters", "collection", "collections",
+    "display", "ball", "pokeball", "extras", "bonus", "pins", "coins", "portfolio",
+    "deck", "decks", "set"})
+# Tokens que não contam na janela ao redor do conector.
+_FILLER = frozenset({"ex", "mega", "v", "gx", "the", "a", "pokemon", "tcg", "new", "sealed",
+                     "factory", "x", "1x"})
+_WINDOW = 3
+# "Scarlet & Violet", "S&V", "New & Sealed": o & é parte do nome, não junta produtos.
+_CONNECTOR_PAIRS_OK = frozenset({("scarlet", "violet"), ("s", "v"), ("sword", "shield"),
+                                 ("sun", "moon"), ("black", "white"), ("new", "sealed"),
+                                 ("sealed", "new")})
+_YEAR_RE = re.compile(r"(?:19|20)\d\d")
+_GENERIC_REQUIRES = frozenset({"mega", "premium", "collection", "box", "tin", "ex"})
+# Tipos que só existem p/ expansão real: o set deles é nome de EXPANSÃO.
+EXPANSION_TYPES = frozenset({"booster box", "booster bundle", "elite trainer box", "booster pack"})
+
+
+def _soft_tokens(title: str) -> list[str]:
+    """Como normalize(), mas preserva '&' e '+' como tokens (conectores de combo)."""
+    low = unicodedata.normalize("NFKD", title.lower())
+    low = "".join(c for c in low if not unicodedata.combining(c))
+    low = low.replace("&", " & ").replace("+", " + ")
+    return "".join(c if c.isalnum() or c in "&+" else " " for c in low).split()
+
+
+_QTY_TOKEN_RE = re.compile(r"\d+x?|x\d+")
+
+
+def _window(toks: list[str]) -> list[str]:
+    return [x for x in toks
+            if x not in _FILLER and x not in _CONNECTORS and not _QTY_TOKEN_RE.fullmatch(x)]
+
+
+def _exempt_by_name(term: str, name_norm: str) -> bool:
+    return _has(name_norm, term) or (term in _NAME_ALIASES and _has(name_norm, _NAME_ALIASES[term]))
+
+
+def sold_only_reject(title: str, norm: str, t: dict, foreign: dict | None = None) -> bool:
+    """True = o título é de OUTRO produto / condição ruim p/ este SKU (regras do lado eBay)."""
+    name_norm = _nt(t.get("name") or "")
+    ptype = (t.get("product_type") or "").strip().lower()
+    low = title.lower()
+    terms = SOLD_CONDITION_TERMS + SOLD_COMBO_TERMS + SOLD_SINGLE_TERMS
+    terms += SOLD_EXCLUDES_BY_TYPE.get(ptype, ())
+    if ptype not in _UNIT_TERMS_OK_TYPES:
+        terms += SOLD_UNIT_TERMS
+    # "w/ case" = protetor que acompanha a unidade, não "case" (caixa com N unidades)
+    norm_terms = _PROTECTOR_CASE_RE.sub(" ", norm)
+    if any(_has(norm_terms, x) and not _exempt_by_name(x, name_norm) for x in terms):
+        return True
+    if (_WEIGHT_RE.search(low) or _TAG_GRADE_RE.search(low) or _FREE_ITEM_RE.search(low)
+            or _HEAVY_RE.search(norm)):
+        return True
+    if any(_has(norm, x) for x in _NM_TERMS) and _CARD_NUMBER_RE.search(_SET_NUMBER_RE.sub(" ", low)):
+        return True
+    if len(_HASH_NUMBER_RE.findall(low)) >= 2:     # "#21 #102 #118": lista de cartas avulsas
+        return True
+    if (any(_has(norm, a) and not _exempt_by_name(a, name_norm) for a in _ACCESSORY_NOUNS)
+            and not any(_has(norm, b) for b in _BOX_EVIDENCE)):
+        return True
+    toks = _soft_tokens(title)
+    # Requires de 1 letra ("x"/"y" da Mega Charizard Tin): o token solto, nunca a
+    # quantidade ("Tin x 2", "Lot x 3").
+    for r in t["requires_terms"]:
+        rn = _nt(r)
+        if len(rn) == 1 and not any(
+                tok == rn and not (i + 1 < len(toks) and toks[i + 1].isdigit())
+                for i, tok in enumerate(toks)):
+            return True
+    own_toks = set(name_norm.split()) | {w for x in t["set_terms"] + t["requires_terms"]
+                                         for w in _nt(x).split()}
+    for i, tok in enumerate(toks):
+        if tok not in _CONNECTORS:
+            continue
+        lw, rw = _window(toks[:i])[-_WINDOW:], _window(toks[i + 1:])[:_WINDOW]
+        left, right = (lw[-1] if lw else ""), (rw[0] if rw else "")
+        raw = (toks[i - 1] if i else "", toks[i + 1] if i + 1 < len(toks) else "")
+        named = left in own_toks and right in own_toks and not {left, right} & _PRODUCT_WORDS
+        if raw in _CONNECTOR_PAIRS_OK or (left, right) in _CONNECTOR_PAIRS_OK or named:
+            continue   # o & é do nome ("Scarlet & Violet", "Salamence ex & Reshiram ex")
+        # Combo: produto dos DOIS lados do conector ("Bundle + 2 Booster Packs",
+        # "ETB + Psyduck 3-Pack Blister"). "&"/"and" exigem o produto COLADO ao conector
+        # ("Mini Tin Feraligatr & Budew ... 2 Booster Packs" é o nome da lata);
+        # "+"/"plus" são combo explícito: basta produto perto (2 tokens).
+        near = (lw[-2:] + rw[:2]) if tok in ("+", "plus") else [left, right]
+        if (_PRODUCT_WORDS & set(near)
+                and _PRODUCT_WORDS & set(lw) and _PRODUCT_WORDS & set(rw)):
+            return True
+        # Dois Pokémon de produtos distintos ligados por &/and ("Clefairy and Chikorita").
+        if foreign and tok in ("&", "and"):
+            anchors, vocab = foreign["anchors"], foreign["vocab"]
+            if ((left in anchors and right in vocab) or (right in anchors and left in vocab)
+                    or (left in vocab and right in vocab)):   # "(Maschiff, Fidough & Greavard)"
+                return True
+    # Nome de OUTRO set/produto do registry no título (combo de sets, sub-set da era).
+    if foreign and any(_has(norm, x) for x in foreign["terms"]):
+        return True
+    return False
+
+
+def build_foreign_signals(skus: list) -> dict:
+    """Por SKU id, o que denuncia OUTRO produto do registry no título:
+      - terms: set_terms de SKUs de outro set que sejam (a) de EXPANSÃO (não
+        guarda-chuva de era) — só p/ SKU cujo set também é expansão (coleção avulsa
+        cita o set de lançamento: "Mega Zygarde ... Perfect Order") — ou (b) coleção
+        avulsa do MESMO tipo (Mini Tin Lumiose vs Mini Tin Mega Evolution; Premium
+        Venusaur vs Premium Garchomp);
+      - anchors/vocab: tokens de Pokémon (requires + set de não-expansão) do próprio
+        SKU e dos outros, p/ a regra "A and B".
+    O que aparece no nome/termos do próprio SKU nunca o veta."""
+    info = [_sku_terms(s) for s in skus]
+    expansion_sets = {t["set_name"] for t in info
+                      if t["product_type"].lower() in EXPANSION_TYPES and not t["era_umbrella"]}
+
+    def pokemon_tokens(t):
+        src = list(t["requires_terms"])
+        if t["set_name"] not in expansion_sets:     # set = nome de Pokémon ("garchomp")
+            src += t["set_terms"]
+        return {tok for x in src for tok in _nt(x).split() if len(tok) > 2}
+
+    out = {}
+    for t in info:
+        own = " ".join(_nt(x) for x in [t["name"]] + t["set_terms"] + t["type_terms"]
+                       + t["requires_terms"])
+        own_type = t["product_type"].lower()
+        # só produto vendido POR SET (box/bundle/ETB/pack); lata/blister/coleção pode
+        # ser multi-set de propósito ("Black Bolt & White Flare Unova Mini Tin")
+        # O guarda-chuva de era ("Mega Evolution") perde p/ qualquer sub-set citado,
+        # em qualquer tipo (mesma regra do matcher da Liga).
+        set_bound = t["era_umbrella"] or (t["set_name"] in expansion_sets
+                                          and own_type in EXPANSION_TYPES)
+        terms, vocab = set(), set()
+        for o in info:
+            if o["id"] == t["id"]:
+                continue
+            vocab |= pokemon_tokens(o)    # irmão do mesmo set também ("Zebstrika & Kangaskhan")
+            if o["set_name"] == t["set_name"] or o["era_umbrella"]:
+                continue
+            otype = o["product_type"].lower()
+            if ((set_bound and otype in EXPANSION_TYPES)
+                    or (otype == own_type and o["set_name"] not in expansion_sets)):
+                terms.update(_nt(x) for x in o["set_terms"])
+            if otype == own_type and o["set_name"] not in expansion_sets:
+                # o Pokémon de OUTRA lata/coleção do mesmo tipo ("Mega Gengar ... Mega Charizard Y Tin")
+                terms.update(_nt(x) for x in o["requires_terms"]
+                             if len(_nt(x)) > 2 and _nt(x) not in _GENERIC_REQUIRES)
+        out[t["id"]] = {
+            # ano solto ("2026" de "Pokemon Day 2026") não identifica produto; "151" sim
+            "terms": {x for x in terms if not _YEAR_RE.fullmatch(x) and not _has(own, x)},
+            "anchors": pokemon_tokens(t),
+            "vocab": vocab - set(own.split()),
+        }
+    return out
 
 
 # exclude_terms do registry que falam de LOTE (lado da Liga: "Kit com N" fora de
@@ -216,9 +481,13 @@ def _truncated_prefix_of(norm: str, term: str) -> bool:
 def match_records_to_skus(records: list[dict], skus: list) -> list[dict]:
     """Adiciona `sku_id` (str|None), `match_status` (ok|ambiguous|no_match) e
     `candidates` (ids) a cada registro. Nenhum registro é removido."""
+    foreign = build_foreign_signals(skus)
+    prepared = [_sku_terms(s) for s in skus]
     for rec in records:
         title = rec.get("title") or ""
-        cands = [_sku_terms(s)["id"] for s in skus if sold_title_passes_gate(title, s)]
+        norm = normalize(title)
+        cands = [t["id"] for t in prepared
+                 if title and _gate(title, norm, t, foreign.get(t["id"]))]
         if len(cands) == 1:
             rec["sku_id"], rec["match_status"] = cands[0], "ok"
         elif not cands:
