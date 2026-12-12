@@ -214,3 +214,51 @@ def test_veto_cede_ao_nome_do_proprio_sku(skus):
 ])
 def test_detect_lot_auditoria(title, esperado):
     assert SI.detect_lot(title) == esperado
+
+
+# ── store antigo: o build reaplica o gate atual (review Codex 2026-12-11) ───
+def test_build_revalida_venda_gravada_antes_do_gate(tmp_path, skus):
+    import json
+    from datetime import date
+
+    import build_sold_reference as BS
+
+    now = date(2026, 11, 16)
+    store = tmp_path / "data" / "history" / "ebay_sold.jsonl"
+    store.parent.mkdir(parents=True)
+
+    def rec(item_id, title, usd):
+        return {"item_id": item_id, "title": title, "sku_id": "dri-bundle-en", "match_status": "ok",
+                "is_lot": False, "units_in_lot": None, "price_usd": usd, "sold_date": "2026-11-10",
+                "location": "US", "link": f"https://www.ebay.com/itm/{item_id}"}
+
+    # gravadas pelo gate antigo como "ok": a 2ª é combo (+ 2 packs) que o gate atual veta
+    store.write_text("\n".join(json.dumps(r) for r in [
+        rec("100000001", "Pokemon Destined Rivals Booster Bundle Sealed", 50),
+        rec("100000002", "POKEMON DESTINED RIVALS BOOSTER BUNDLE + 2 BOOSTER PACKS", 90),
+    ]) + "\n", encoding="utf-8")
+    cfg = {"sold_reference": {}}
+    antigo = BS.build(cfg, root=tmp_path, now=now, log=lambda *_: None)
+    assert antigo["entries"]["dri-bundle-en"]["n"] == 2          # sem registry: comportamento antigo
+    novo = BS.build(cfg, root=tmp_path, now=now, log=lambda *_: None, skus=skus)
+    assert novo["entries"]["dri-bundle-en"]["n"] == 1
+    assert novo["entries"]["dri-bundle-en"]["usd"] == 50.0
+    assert novo["store_records"] == 2                              # o store em disco não muda
+
+
+def test_build_reconta_lote_gravado_antes(tmp_path, skus):
+    import json
+    from datetime import date
+
+    import build_sold_reference as BS
+
+    store = tmp_path / "data" / "history" / "ebay_sold.jsonl"
+    store.parent.mkdir(parents=True)
+    r = {"item_id": "100000003", "title": "Pokemon Destined Rivals Booster Bundle Lot of 2 Sealed",
+         "sku_id": "dri-bundle-en", "match_status": "ok", "is_lot": False, "units_in_lot": None,
+         "price_usd": 100, "sold_date": "2026-11-10", "location": "US",
+         "link": "https://www.ebay.com/itm/100000003"}
+    store.write_text(json.dumps(r) + "\n", encoding="utf-8")
+    ref = BS.build({"sold_reference": {}}, root=tmp_path, now=date(2026, 11, 16),
+                   log=lambda *_: None, skus=skus)
+    assert ref["entries"]["dri-bundle-en"]["usd"] == 50.0           # preço por unidade

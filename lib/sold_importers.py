@@ -498,6 +498,26 @@ def match_records_to_skus(records: list[dict], skus: list) -> list[dict]:
     return records
 
 
+def revalidate_stored_records(records: list[dict], skus: list) -> tuple[list[dict], int]:
+    """Reaplica o gate de título e a detecção de lote ATUAIS a registros já gravados.
+
+    O store é só-append e `append_to_store` pula o que já foi coletado: sem isto, uma
+    venda que o gate novo veta (ou um lote recontado) continuaria com o `sku_id` /
+    `units_in_lot` antigos na mediana até sair da janela (review Codex 2026-12-11).
+    Devolve CÓPIAS (o store em disco não muda) e quantos registros mudaram de
+    sku_id, match_status, is_lot ou units_in_lot."""
+    out: list[dict] = []
+    for rec in records:
+        new = dict(rec)
+        new["is_lot"], new["units_in_lot"] = detect_lot(new.get("title") or "")
+        out.append(new)
+    match_records_to_skus(out, skus)
+    fields = ("sku_id", "match_status", "is_lot", "units_in_lot")
+    changed = sum(1 for old, new in zip(records, out)
+                  if any(old.get(f) != new.get(f) for f in fields))
+    return out, changed
+
+
 # ── store ─────────────────────────────────────────────────────────────────
 @dataclass
 class ImportStats:
