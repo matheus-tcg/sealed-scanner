@@ -283,7 +283,10 @@ _NAME_ALIASES = {"pc": "pokemon center"}   # "PC ETB" = Pokémon Center ETB
 # "unweighed" passa (sem número).
 _WEIGHT_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,2})?\s?(?:g|gr|grams?|mm)(?![a-z])")
 _TAG_GRADE_RE = re.compile(r"\btag\s?\d{1,2}\b")          # graduadora TAG
-_FREE_ITEM_RE = re.compile(r"\bfree\s+(?!sh|s\s?&\s?h|s/h|p\s?&\s?p|[a-z]+\s+ship|deliver|post|return|track)[a-z]")
+# "Smoke Free Home"/"smoke-free"/"pet free" = como foi guardado, não brinde (review Codex 2026-12-11).
+_FREE_ITEM_RE = re.compile(r"(?<!smoke )(?<!smoke-)(?<!pet )(?<!pet-)\bfree\s+"
+                           r"(?!sh|s\s?&\s?h|s/h|p\s?&\s?p|[a-z]+\s+ship|deliver|post|return|track"
+                           r"|home|house|environment|storage)[a-z]")
 # "heavy"/"very heavy" = pesado na balança; "Unova Heavy Hitters" é NOME de produto.
 _HEAVY_RE = re.compile(r"\bheavy\b(?!\s*hitters?\b)")
 # Carta avulsa: NM/M-NM + número de carta ("#30", "073"); "Promo #087" de blister passa.

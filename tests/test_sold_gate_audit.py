@@ -110,12 +110,17 @@ def test_delta_reign_nao_casa_nenhum_sku(tipo, skus):
     "Pokemon Destined Rivals Booster Bundle Free P&P",
     "Pokemon Destined Rivals Booster Bundle FREE CA Ship",
     "Pokemon Destined Rivals Booster Bundle FREE CANADIAN SHIPPING",
+    "Pokemon Destined Rivals Booster Bundle Sealed - Smoke Free Home",
+    "Pokemon Destined Rivals Booster Bundle Sealed - Smoke-free home",
+    "Pokemon Destined Rivals Booster Bundle Sealed Smoke & Pet Free Home",
+    "Pokemon Destined Rivals Booster Bundle Sealed smoke free pack",
 ])
 def test_frete_gratis_nao_e_brinde(title):
     assert not SI._FREE_ITEM_RE.search(title.lower())
 
 
-@pytest.mark.parametrize("title", ["Booster Bundle free promo", "Booster Bundle free pack inside"])
+@pytest.mark.parametrize("title", ["Booster Bundle free promo", "Booster Bundle free pack inside",
+                                   "Booster Bundle smoke free home free promo"])
 def test_brinde_continua_vetado(title):
     assert SI._FREE_ITEM_RE.search(title.lower())
 
@@ -262,3 +267,7 @@ def test_build_reconta_lote_gravado_antes(tmp_path, skus):
     ref = BS.build({"sold_reference": {}}, root=tmp_path, now=date(2026, 11, 16),
                    log=lambda *_: None, skus=skus)
     assert ref["entries"]["dri-bundle-en"]["usd"] == 50.0           # preço por unidade
+
+
+def test_smoke_free_casa_o_sku(skus):
+    assert _match("Pokemon Destined Rivals Booster Bundle Sealed - Smoke Free Home", skus) == "dri-bundle-en"
