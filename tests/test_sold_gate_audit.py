@@ -212,6 +212,7 @@ def test_veto_cede_ao_nome_do_proprio_sku(skus):
     ("Pokemon 151 Mini Tin Display 10 Tins Included Sealed", (False, None)),
     ("Pokemon Surging Sparks Booster Box - 2 Boxes Included", (True, 2)),
     ("Pokemon Booster Bundle 6 Packs Included Sealed", (False, None)),
+    ("Pokemon Ascended Heroes Mini Tin Clefairy 2 Tins Included Sealed", (True, 2)),
     # bons que não podem mudar
     ("Pokemon TCG Prismatic Evolutions Booster Bundle 6 Packs", (False, None)),
     ("Pokemon TCG: Scarlet and Violet Paradox Rift x4 Booster Pack Sealed", (True, 4)),

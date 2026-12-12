@@ -96,6 +96,18 @@ _INCLUDED_AFTER_RE = re.compile(r"\s*\)?\s*included\b")
 # ... mas só quando o contado é CONTEÚDO (lata, pacote, carta); "2 Boxes Included" é
 # lote de 2 caixas (review Codex 2026-12-11).
 _CONTENT_NOUN_RE = re.compile(r"\b(?:tins?|packs?|boosters?|cards?|promos?)\b")
+# E só se o título nomeia o RECIPIENTE desse conteúdo: lata vem em display/case ("Mini Tin
+# Clefairy 2 Tins Included" sem display é lote de 2); pacote/carta vem em qualquer recipiente.
+_TIN_HOLDER_RE = re.compile(r"\b(?:display|case)\b")
+_ANY_HOLDER_RE = re.compile(r"\b(?:display|case|bundle|box|etb|elite|blister|tin|collection)\b")
+
+
+def _included_content(low: str, counted: str) -> bool:
+    m = _CONTENT_NOUN_RE.search(counted)
+    if not m:
+        return False
+    holder = _TIN_HOLDER_RE if m.group(0).startswith("tin") else _ANY_HOLDER_RE
+    return bool(holder.search(low))
 _NOMINAL_PACK_COUNTS = frozenset({3, 4, 5, 6, 9, 10, 12, 18, 24, 36})
 # Número do set, nunca quantidade ("Scarlet & Violet 151"): removido antes de ler lote.
 _SET_NUMBER_RE = re.compile(r"\b151\b")
@@ -150,7 +162,7 @@ def detect_lot(title: str) -> tuple[bool, int | None]:
                 continue
             after = low[m.end():]
             if (_INCLUDED_AFTER_RE.match(after)
-                    and _CONTENT_NOUN_RE.search(low[m.start(1):m.end()])):
+                    and _included_content(low, low[m.start(1):m.end()])):
                 continue
             if idx in _X_PACKS_PATTERNS_IDX and _PACKS_AFTER_RE.match(after):
                 if _CONTAINER_RE.search(low):
