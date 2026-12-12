@@ -93,6 +93,9 @@ _PACKS_AFTER_RE = re.compile(r"\s*\)?\s*packs\b")   # plural: "x4 Booster Pack" 
 _CONTAINER_RE = re.compile(r"\b(?:bundle|box|etb|elite|blister|tin|collection)\b")
 # "Mini Tin Display 10 Tins Included": conteúdo do display, não 10 unidades.
 _INCLUDED_AFTER_RE = re.compile(r"\s*\)?\s*included\b")
+# ... mas só quando o contado é CONTEÚDO (lata, pacote, carta); "2 Boxes Included" é
+# lote de 2 caixas (review Codex 2026-12-11).
+_CONTENT_NOUN_RE = re.compile(r"\b(?:tins?|packs?|boosters?|cards?|promos?)\b")
 _NOMINAL_PACK_COUNTS = frozenset({3, 4, 5, 6, 9, 10, 12, 18, 24, 36})
 # Número do set, nunca quantidade ("Scarlet & Violet 151"): removido antes de ler lote.
 _SET_NUMBER_RE = re.compile(r"\b151\b")
@@ -146,7 +149,8 @@ def detect_lot(title: str) -> tuple[bool, int | None]:
             if units is None or units <= 1 or units > 100:
                 continue
             after = low[m.end():]
-            if _INCLUDED_AFTER_RE.match(after):
+            if (_INCLUDED_AFTER_RE.match(after)
+                    and _CONTENT_NOUN_RE.search(low[m.start(1):m.end()])):
                 continue
             if idx in _X_PACKS_PATTERNS_IDX and _PACKS_AFTER_RE.match(after):
                 if _CONTAINER_RE.search(low):
