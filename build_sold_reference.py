@@ -52,6 +52,7 @@ from lib.sold_importers import (  # noqa: E402
     detect_lot,
     match_records_to_skus,
     non_en_marker,
+    revalidate_stored_records,
 )
 
 DEFAULT_OUTPUT = SR.DEFAULTS["file"]
@@ -392,14 +393,21 @@ def read_last_collect(store_path: Path) -> str:
     return max(stamps) if stamps else EPOCH_ISO
 
 
-def build(config: dict, *, root: Path, now=None, log=print, captured_at: str | None = None) -> dict:
+def build(config: dict, *, root: Path, now=None, log=print, captured_at: str | None = None,
+          skus: list | None = None) -> dict:
     """Agrega o store de vendidos -> dict da referência de venda. `captured_at` =
-    data da coleta (não a hora do build): venda velha nunca vira referência "fresca"."""
+    data da coleta (não a hora do build): venda velha nunca vira referência "fresca".
+    `skus` (registry): reaplica o gate e a detecção de lote ATUAIS a todo o store antes
+    de agregar, para venda gravada antes de um gate novo não contaminar a mediana."""
     c = SR.sold_ref_cfg(config)
     store_path = store_path_for(config, root)
     recs = SR.load_store_records(store_path) if store_path.exists() else []
     if not store_path.exists():
         log(f"  [sold-ref] aviso: store de vendidos ausente ({store_path}) — referência vazia.")
+    if skus is not None and recs:
+        recs, changed = revalidate_stored_records(recs, skus)
+        if changed:
+            log(f"  [sold-ref] {changed} registro(s) do store reclassificado(s) pelo gate/lote atual.")
     sales = SR.realized_sales_from_store(recs, now, int(c["window_days"]))
     ref = SR.aggregate_sold_reference(sales, now, c)
     if captured_at:
@@ -499,7 +507,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  coleta da página de vendidos DESLIGADA (--no-collect) — só agregação; "
               f"captured_at = última coleta registrada ({captured_at}).")
 
-    ref = build(config, root=SCRIPT_DIR, now=datetime.now(timezone.utc), captured_at=captured_at)
+    ref = build(config, root=SCRIPT_DIR, now=datetime.now(timezone.utc), captured_at=captured_at,
+                skus=load_skus(registry_path))
     write_reference(out_path, ref)
     n = len(ref["entries"])
     thin = sum(1 for e in ref["entries"].values() if e.get("thin"))

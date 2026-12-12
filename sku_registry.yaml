@@ -3735,6 +3735,9 @@ skus:
     - protector
     - protetor
     - enhanced
+    # Delta Reign (ME06) = OUTRO set da era Mega, sem SKU próprio: título "Mega Evolution
+    # Delta Reign ..." casava o set-base (auditoria de vendidos 2026-11-24). Vale p/ Liga.
+    - delta reign
 - id: meg-sleeved-booster
   name: Mega Evolution Booster Pack (English)
   era_umbrella: true          # set-base da era Mega — perde p/ sub-set específico
@@ -3785,6 +3788,8 @@ skus:
     - capa para
     - protector
     - protetor
+    # outro set (ME06) sem SKU próprio — nunca é produto deste anchor (auditoria 2026-11-24)
+    - delta reign
 - id: meg-booster-bundle
   name: Mega Evolution Booster Bundle (English)
   era_umbrella: true          # set-base da era Mega — perde p/ sub-set específico
@@ -4383,6 +4388,7 @@ skus:
     - mini latas
     - minilata
     exclude_terms: &tin_excl_single
+    - delta reign          # ME06 sem SKU próprio (auditoria 2026-11-24)
     - display
     - case
     - caixa
@@ -4465,6 +4471,7 @@ skus:
     requires_terms: &tin_req
     - display
     exclude_terms: &tin_excl_display
+    - delta reign          # ME06 sem SKU próprio (auditoria 2026-11-24)
     - vazia
     - vazio
     - lote
